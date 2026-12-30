@@ -465,6 +465,40 @@ class TestIndicatorsPeriodExceedsLength:
         adx_val, plus_di, minus_di = ind.adx(df, period=50)
         assert len(adx_val) == 10
         assert adx_val.isna().all()
+        assert plus_di.isna().all()
+        assert minus_di.isna().all()
+
+    def test_adx_warmup_preserves_nan(self):
+        """Leading warmup bars stay NaN instead of being filled with 0.0."""
+        period = 14
+        df = _make_ohlcv(35)
+        adx_val, plus_di, minus_di = ind.adx(df, period=period)
+        assert plus_di.iloc[:period].isna().all()
+        assert minus_di.iloc[:period].isna().all()
+        assert plus_di.iloc[period:].notna().all()
+        assert minus_di.iloc[period:].notna().all()
+        assert adx_val.iloc[: 2 * period - 1].isna().all()
+        assert adx_val.iloc[2 * period - 1 :].notna().all()
+
+    def test_adx_flat_market_after_warmup_is_zero(self):
+        """Zero denominators after warmup still resolve to 0.0."""
+        period = 5
+        df = pd.DataFrame(
+            {
+                "open": [100.0] * 20,
+                "high": [100.0] * 20,
+                "low": [100.0] * 20,
+                "close": [100.0] * 20,
+                "volume": [100.0] * 20,
+            }
+        )
+        adx_val, plus_di, minus_di = ind.adx(df, period=period)
+        assert plus_di.iloc[:period].isna().all()
+        assert minus_di.iloc[:period].isna().all()
+        assert (plus_di.iloc[period:] == 0.0).all()
+        assert (minus_di.iloc[period:] == 0.0).all()
+        assert adx_val.iloc[: 2 * period - 1].isna().all()
+        assert (adx_val.iloc[2 * period - 1 :] == 0.0).all()
 
     def test_bollinger_period_1(self):
         """Period=1 bollinger — std=0 so upper==middle==lower."""
