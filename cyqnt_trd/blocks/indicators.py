@@ -237,11 +237,19 @@ def adx(df: pd.DataFrame, period: int = 14) -> Tuple[pd.Series, pd.Series, pd.Se
     down_move = -low.diff()
     plus_dm = ((up_move > down_move) & (up_move > 0)).astype(float) * up_move.clip(lower=0)
     minus_dm = ((down_move > up_move) & (down_move > 0)).astype(float) * down_move.clip(lower=0)
+    plus_dm_rma = rma(plus_dm, period)
+    minus_dm_rma = rma(minus_dm, period)
     tr = true_range(df)
     atr_ = rma(tr, period)
-    plus_di = 100.0 * safe_divide(rma(plus_dm, period), atr_, fill=0.0)
-    minus_di = 100.0 * safe_divide(rma(minus_dm, period), atr_, fill=0.0)
-    dx = 100.0 * safe_divide((plus_di - minus_di).abs(), (plus_di + minus_di), fill=0.0)
+    # Preserve leading NaNs from insufficient warmup data instead of letting
+    # safe_divide(..., fill=0.0) turn them into artificial zeros (which also
+    # causes adx_ to emit values too early and biases early smoothing).
+    valid = plus_dm_rma.notna() & minus_dm_rma.notna() & atr_.notna()
+    plus_di = (100.0 * safe_divide(plus_dm_rma, atr_, fill=0.0)).where(valid, np.nan)
+    minus_di = (100.0 * safe_divide(minus_dm_rma, atr_, fill=0.0)).where(valid, np.nan)
+    dx = (
+        100.0 * safe_divide((plus_di - minus_di).abs(), plus_di + minus_di, fill=0.0)
+    ).where(valid, np.nan)
     adx_ = rma(dx, period)
     return adx_, plus_di, minus_di
 
